@@ -47,27 +47,6 @@ class Vanne {
       digitalWrite(pinSortieFermeture, LOW);
     }
 
-    // Fonction f1: Met à jour l'état des entrées et sorties
-
-
-    // Fonction f2: Met à jour la position en fonction du temps
-    void f2(unsigned long deltaTime) {
-      if (mode == 1) { // Ouverture
-        position += deltaTime;
-        if (position >= tempsExtremite) {
-          position = tempsExtremite;
-          mode = 0; // Arrête à l'extrémité
-        }
-      } else if (mode == -1) { // Fermeture
-        if (position >= deltaTime) {
-          position -= deltaTime;
-        } else {
-          position = 0;
-          mode = 0; // Arrête à l'extrémité
-        }
-      }
-    }
-
     void lecture() {
       if      (digitalRead(pinEntreeFermeture)) etatEntree = -1;
       else if (digitalRead(pinEntreeOuverture)) etatEntree =  1;
@@ -106,15 +85,13 @@ class Vanne {
     }
 
 
-//    void setMode(int8_t set) { mode = set; }
-//    void setConsigne(uint16_t set) { consigne = set; }
+  //    void setMode(int8_t set) { mode = set; }
+
 
     // Getters pour accéder aux variables
     int8_t getEtatEntree() const { return etatEntree; }
     int8_t getEtatSortie() const { return etatSortie; }
-//    int8_t getMode() const { return mode; }
     uint16_t getPosition() const { return position; }
-//    uint16_t getConsigne() const { return consigne; }
 };
 
 class Pompe {
@@ -126,7 +103,6 @@ class Pompe {
     bool     etatSortie;
   public:    
     int8_t   mode;  
-    bool     consigne;
     // Constructeur pour initialiser les constantes
     Pompe(uint8_t pinE, uint8_t pinS)
       : pinEntree(pinE),
@@ -149,6 +125,16 @@ class Pompe {
     }
     
     void ecriture() {
+      switch (mode) {
+        case 0: //OFF
+          etatSortie = false;
+          break;
+        case 1: //ON
+        etatSortie = true;
+        break;
+        case 2: //auto
+          etatSortie = etatEntree;
+      }
       digitalWrite(pinSortie, etatSortie);
     }
 
@@ -212,7 +198,7 @@ void loop() {
   pompeChaudiere.ecriture();
   pompeLogement.ecriture();
 
-  journal(000);
+  journal(5000);
 
 }
 
@@ -274,19 +260,21 @@ void journal(unsigned long intervalle)  {
 }
 
 void affichageTerminal() {
-  char txt[70];/*
+  char txt[70];
   snprintf(txt, sizeof(txt),
-           "Vanne chaudière: etat entrée: %d, etat sortie: %d, mode: %d",
-           vanneChaudiere.etatEntree,
-           vanneChaudiere.etatSortie,
+           "Vanne chaudière: etat entrée: %d, etat sortie: %d, mode: %d, position: %d.",
+           vanneChaudiere.getEtatEntree(),
+           vanneChaudiere.getEtatSortie(),
+           vanneChaudiere.getPosition(),
            vanneChaudiere.mode);
   Serial.println(txt);
   snprintf(txt, sizeof(txt),
-           "Vanne logement:  etat entrée: %d, etat sortie: %d, mode: %d",
-           vanneLogement.etatEntree,
-           vanneLogement.etatSortie,
+           "Vanne logement:  etat entrée: %d, etat sortie: %d, mode: %d, position: %d.",
+           vanneLogement.getEtatEntree(),
+           vanneLogement.getEtatSortie(),
+           vanneLogement.getPosition(),
            vanneLogement.mode);
-  Serial.println(txt);*/
+  Serial.println(txt);
   snprintf(txt, sizeof(txt),
            "Pompe chaudière: etat entrée: %d, etat sortie: %d, mode: %d",
            pompeChaudiere.getEtatEntree(),

@@ -89,9 +89,13 @@ class Vanne {
 
 
     // Getters pour accéder aux variables
+    int8_t getEtatPour100() const {
+      int8_t val = map(position, 0, tempsExtremite, 0, 100);
+      return val;
+    }
+
     int8_t getEtatEntree() const { return etatEntree; }
     int8_t getEtatSortie() const { return etatSortie; }
-    uint16_t getPosition() const { return position; }
 };
 
 class Pompe {
@@ -143,10 +147,10 @@ class Pompe {
 };
 
 
-Vanne vanneChaudiere(1, 2, 3, 4, 205001); 
-Vanne vanneLogement(6, 7, 8, 9, 205001);  
-Pompe pompeChaudiere(10, 11);
-Pompe pompeLogement(12, 13);
+Vanne vanneChaudiere(9, 10, 4, 5, 205001); 
+Vanne vanneLogement(11, 12, 6, 7, 205001);  
+Pompe pompeChaudiere(14, 2);
+Pompe pompeLogement(15, 3);
 
 
 unsigned long intervalleJournalAvant = 0;
@@ -260,31 +264,31 @@ void journal(unsigned long intervalle)  {
 }
 
 void affichageTerminal() {
-  char txt[70];
+  char txt[80];
   snprintf(txt, sizeof(txt),
-           "Vanne chaudière: etat entrée: %d, etat sortie: %d, mode: %d, position: %d.",
-           vanneChaudiere.getEtatEntree(),
-           vanneChaudiere.getEtatSortie(),
-           vanneChaudiere.getPosition(),
-           vanneChaudiere.mode);
+           "Vanne chaudière: mode: %d, etat entrée: %s, etat sortie: %s, position: %u%%",
+           vanneChaudiere.mode,
+           vanneChaudiere.getEtatEntree() ? "ON " : "OFF",
+           vanneChaudiere.getEtatSortie() ? "ON " : "OFF",
+           vanneChaudiere.getEtatPour100());
   Serial.println(txt);
   snprintf(txt, sizeof(txt),
-           "Vanne logement:  etat entrée: %d, etat sortie: %d, mode: %d, position: %d.",
-           vanneLogement.getEtatEntree(),
-           vanneLogement.getEtatSortie(),
-           vanneLogement.getPosition(),
-           vanneLogement.mode);
+           "Vanne logement:  mode: %d, etat entrée: %s, etat sortie: %s, position: %u%%",
+           vanneLogement.mode,
+           vanneLogement.getEtatEntree() ? "ON " : "OFF",
+           vanneLogement.getEtatSortie() ? "ON " : "OFF",
+           vanneLogement.getEtatPour100());
   Serial.println(txt);
   snprintf(txt, sizeof(txt),
-           "Pompe chaudière: etat entrée: %d, etat sortie: %d, mode: %d",
-           pompeChaudiere.getEtatEntree(),
-           pompeChaudiere.getEtatSortie(),
-           pompeChaudiere.mode);
+           "Pompe chaudière: mode: %d, etat entrée: %s, etat sortie: %s" ,
+           pompeChaudiere.mode,
+           pompeChaudiere.getEtatEntree() ? "ON " : "OFF",
+           pompeChaudiere.getEtatSortie() ? "ON " : "OFF");
   Serial.println(txt);
   snprintf(txt, sizeof(txt),
-           "Pompe logement:  etat entrée: %d, etat sortie: %d, mode: %d",
-           pompeLogement.getEtatEntree(),
-           pompeLogement.getEtatSortie(),
-           pompeLogement.mode);
+           "Pompe logement:  etat entrée: %s, etat sortie: %s, mode: %d",
+           pompeLogement.mode,
+           pompeLogement.getEtatEntree() ? "ON " : "OFF",
+           pompeLogement.getEtatSortie() ? "ON " : "OFF");
   Serial.println(txt);
 }

@@ -214,10 +214,11 @@ void controlI2C() {
   int8_t memInI2C_DC = memInI2C / 10;
 
   if(valeurI2C == 126) {
-    if(valeurI2C >= -120 && valeurI2C <= 120) {
+    if(memInI2C >= -120 && memInI2C <= 120) {
       valeurI2C = memInI2C;
       DEBUG_PRINT("valeurI2C: ");
       DEBUG_PRINTLN(valeurI2C);
+      memInI2C = -128;
     }
     else {
       valeurI2C = -128;
@@ -262,13 +263,12 @@ void controlI2C() {
             DEBUG_PRINT(valeurI2C);
             break;
           case 7:
+            DEBUG_PRINT(valeurI2C);
             break;
         default:
           DEBUG_PRINT("- inconnu -");    
           break;            
         }
-
-        if(memInI2C_U == 6) 
         break;
       default:
         DEBUG_PRINT("- inconnu -");    

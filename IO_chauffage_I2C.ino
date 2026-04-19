@@ -1,7 +1,17 @@
 
 #include <Wire.h> 
 #define ULONG_MAX 0xFFFFFFFF  // Valeur maximale pour un unsigned long (4 octets)
+#define MODE_DEBUG true 
 
+#if MODE_DEBUG
+  #define DEBUG_BEGIN(baud) Serial.begin(baud)
+  #define DEBUG_PRINT(x)    Serial.print(x)
+  #define DEBUG_PRINTLN(x)  Serial.println(x)
+#else
+  #define DEBUG_BEGIN(baud)
+  #define DEBUG_PRINT(x)    // Vide
+  #define DEBUG_PRINTLN(x)  
+#endif
   //int8_t   ordreTempI2C;   // ouverture (pos) et fermeture (neg) en 1/10'' recu de RPi (-120 <> +120)  
 
 
@@ -165,7 +175,8 @@ int8_t memInI2C = -128;
 int8_t memOutI2C = -128;
 
 void setup() {
-  Serial.begin(9600);
+  DEBUG_BEGIN(9600);
+  //Serial.begin(9600);
   delay(500);  
 
   Wire.begin(0x8);

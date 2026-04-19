@@ -63,7 +63,7 @@ class Vanne {
         break;
       case 2: //commande
         etatSortie = commande;
-      case -1: //fermé
+      case 3: //fermé
         etatSortie = -1;
         break;
       }
@@ -152,7 +152,7 @@ Vanne vanneLogement(11, 12, 6, 7, 205001);
 Pompe pompeChaudiere(14, 2);
 Pompe pompeLogement(15, 3);
 
-
+bool journalActif = false;
 unsigned long intervalleJournalAvant = 0;
 unsigned long tempsDeCycle = 0;
 unsigned long tempsDeCycleMin = ULONG_MAX;
@@ -161,7 +161,8 @@ unsigned long tempsDeCycleAvant = 0;
 unsigned int nombreDeCycles = 0;
 unsigned long tempsExecutionJournal = 0;
 unsigned long tempsExecutionJournalAvant = 0;
-int memI2C = 0;
+int8_t memInI2C = -128;
+int8_t memOutI2C = -128;
 
 void setup() {
   Serial.begin(9600);
@@ -175,36 +176,61 @@ void setup() {
 }
 
 void loop() {
-//lecture entrées
+  //lecture entrées
   vanneChaudiere.lecture();
   vanneLogement.lecture();
   pompeChaudiere.lecture();
   pompeLogement.lecture();
 
-
   delay(100);
 
-// I2C
-/*  vanneChaudiere.mode =
-  vanneLogement.mode =
-  pompeChaudiere.mode =
-  pompeLogement.mode =
-*/
-
-// 
-
-
-
-
-// ecriture sorties
+  // ecriture sorties
   vanneChaudiere.ecriture();
   vanneLogement.ecriture();
   pompeChaudiere.ecriture();
   pompeLogement.ecriture();
 
-  journal(5000);
-
+  // gestion
+  if (memInI2C != -128) controlI2C();
+  if (journalActif) journal(5000);
 }
+
+void controlI2C() {
+  Serial.print("controlI2C/");
+  int8_t memInI2C_U = memInI2C % 10;
+  int8_t memInI2C_DC = memInI2C / 10;
+
+  switch (memInI2C_DC) {
+    case 1: // vanne chaudière
+      if (memInI2C_DC >= 0 && memInI2C_DC <= 3) pompeChaudiere.mode = memInI2C_U;
+      break;
+    case 2: // vanne logement
+      pompeLogement.mode = memInI2C_U;
+      break;
+    case 3: // pompe chaudière
+      pompeChaudiere.mode = 2;
+      break;
+    case 4: // pompe  logement
+      pompeChaudiere.mode = 3;
+      break;
+    case 9: // journal
+      switch (memInI2C_U) {
+        case 9:
+          journalActif = !journalActif;
+          Serial.println("journalActif"); 
+          break;
+        case 8:
+          affichageTerminal();
+          break;
+      }
+      break;
+    default:
+      Serial.println("inconnu");    
+      break;
+  }
+  memInI2C = -128;
+}
+
 
 // Fonction executée lors de la DEMANDE de données du RPi
 void demandeI2C() {
@@ -221,14 +247,13 @@ void demandeI2C() {
 // Fonction executée lors de la RECEPTION de données du RPi
 void receptionI2C(int howMany) {
   while (Wire.available()) { // loop through all but the last
-    int8_t  donnee = Wire.read();
+    memInI2C = Wire.read();
 
-    char txt[100];
+    char txt[32];
     snprintf(txt, sizeof(txt),
             "I2C: réception données: %d.",
-             donnee);
+             memInI2C);
     Serial.println(txt);
-    //digitalWrite(ledPin, c);
   }
 }
 

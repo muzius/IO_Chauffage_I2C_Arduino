@@ -226,14 +226,20 @@ void controlI2C() {
   }
   else {
     switch (memInI2C_DC) {
-      case 1:
+      case 1: 
         DEBUG_PRINT("vanne chaudière");
-//        switch (memInI2C_DC) {
-//          case 0 ... 3
-        if (memInI2C_U >= 0 && memInI2C_U <= 3) vanneChaudiere.mode = memInI2C_U;      
-        if (memInI2C_U == 5) memOutI2C = vanneChaudiere.mode;
-        if (memInI2C_U == 6) memOutI2C = vanneChaudiere.getEtatPour100();
-        break;        
+        switch (memInI2C_U) {
+          case 0 ... 3:
+            vanneChaudiere.mode = memInI2C_U; 
+            break;
+          case 5:     
+            memOutI2C = vanneChaudiere.mode;
+            break;
+          case 6:
+            memOutI2C = vanneChaudiere.getEtatPour100();
+            break;
+        }
+        break;       
       case 2:
         DEBUG_PRINT("vanne logement");
         if (memInI2C_U >= 0 && memInI2C_U <= 3) vanneLogement.mode = memInI2C_U;
@@ -273,9 +279,9 @@ void controlI2C() {
           case 7:
             DEBUG_PRINT(valeurI2C);
             break;
-        default:
-          DEBUG_PRINT("- inconnu -");    
-          break;            
+          default:
+            DEBUG_PRINT("- inconnu -");    
+            break;            
         }
         break;
       default:
@@ -371,5 +377,4 @@ void affichageTerminal() {
            pompeLogement.mode,
            pompeLogement.getEtatEntree() ? "ON " : "OFF",
            pompeLogement.getEtatSortie() ? "ON " : "OFF");
-  DEBUG_PRINTLN(txt);
-}
+  DEBUG_PRINTLN(txt);}

@@ -228,19 +228,27 @@ void controlI2C() {
     switch (memInI2C_DC) {
       case 1:
         DEBUG_PRINT("vanne chaudière");
+//        switch (memInI2C_DC) {
+//          case 0 ... 3
         if (memInI2C_U >= 0 && memInI2C_U <= 3) vanneChaudiere.mode = memInI2C_U;      
-        break;
+        if (memInI2C_U == 5) memOutI2C = vanneChaudiere.mode;
+        if (memInI2C_U == 6) memOutI2C = vanneChaudiere.getEtatPour100();
+        break;        
       case 2:
         DEBUG_PRINT("vanne logement");
         if (memInI2C_U >= 0 && memInI2C_U <= 3) vanneLogement.mode = memInI2C_U;
+        if (memInI2C_U == 5) memOutI2C = vanneLogement.mode;
+        if (memInI2C_U == 6) memOutI2C = vanneLogement.getEtatPour100();
         break;
       case 3:
         DEBUG_PRINT("pompe chaudière");
         if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeChaudiere.mode = memInI2C_U;
+        if (memInI2C_U == 5) memOutI2C = pompeChaudiere.mode;
         break;
       case 4:
         DEBUG_PRINT("pompe logement");
         if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeLogement.mode = memInI2C_U;
+        if (memInI2C_U == 5) memOutI2C = pompeLogement.mode;
         break;
       case 9: // journal
         DEBUG_PRINT("journal/");

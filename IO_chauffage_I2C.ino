@@ -173,6 +173,7 @@ unsigned long tempsExecutionJournal = 0;
 unsigned long tempsExecutionJournalAvant = 0;
 int8_t memInI2C = -128;
 int8_t memOutI2C = -128;
+int8_t valeurI2C = -128;
 
 void setup() {
   DEBUG_BEGIN(9600);
@@ -203,54 +204,91 @@ void loop() {
 
   // gestion
   if (memInI2C != -128) controlI2C();
+  //else DEBUG_PRINTLN("I2C in -128");
   if (journalActif) journal(5000);
 }
 
 void controlI2C() {
-  Serial.print("controlI2C/");
+  DEBUG_PRINT("controlI2C/");
   int8_t memInI2C_U = memInI2C % 10;
   int8_t memInI2C_DC = memInI2C / 10;
 
-  switch (memInI2C_DC) {
-    case 1: // vanne chaudière
-      if (memInI2C_DC >= 0 && memInI2C_DC <= 3) pompeChaudiere.mode = memInI2C_U;
-      break;
-    case 2: // vanne logement
-      pompeLogement.mode = memInI2C_U;
-      break;
-    case 3: // pompe chaudière
-      pompeChaudiere.mode = 2;
-      break;
-    case 4: // pompe  logement
-      pompeChaudiere.mode = 3;
-      break;
-    case 9: // journal
-      switch (memInI2C_U) {
-        case 9:
-          journalActif = !journalActif;
-          Serial.println("journalActif"); 
-          break;
-        case 8:
-          affichageTerminal();
-          break;
-      }
-      break;
-    default:
-      Serial.println("inconnu");    
-      break;
+  if(valeurI2C == 126) {
+    if(valeurI2C >= -120 && valeurI2C <= 120) {
+      valeurI2C = memInI2C;
+      DEBUG_PRINT("valeurI2C: ");
+      DEBUG_PRINTLN(valeurI2C);
+    }
+    else {
+      valeurI2C = -128;
+    }
   }
-  memInI2C = -128;
+  else {
+    switch (memInI2C_DC) {
+      case 1:
+        DEBUG_PRINT("vanne chaudière");
+        if (memInI2C_U >= 0 && memInI2C_U <= 3) vanneChaudiere.mode = memInI2C_U;      
+        break;
+      case 2:
+        DEBUG_PRINT("vanne logement");
+        if (memInI2C_U >= 0 && memInI2C_U <= 3) vanneLogement.mode = memInI2C_U;
+        break;
+      case 3:
+        DEBUG_PRINT("pompe chaudière");
+        if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeChaudiere.mode = memInI2C_U;
+        break;
+      case 4:
+        DEBUG_PRINT("pompe logement");
+        if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeLogement.mode = memInI2C_U;
+        break;
+      case 9: // journal
+        DEBUG_PRINT("journal/");
+        switch (memInI2C_U) {
+          case 9:
+            journalActif = !journalActif;
+            DEBUG_PRINTLN("journalActif"); 
+            break;
+          case 8:
+            DEBUG_PRINTLN("journal 1x"); 
+            affichageTerminal();
+            break;
+        }
+        break;
+      case 12:
+        DEBUG_PRINT("valeurI2C/"); 
+        switch (memInI2C_U) {
+          case 6:
+            valeurI2C = 126;
+            DEBUG_PRINT(valeurI2C);
+            break;
+          case 7:
+            break;
+        default:
+          DEBUG_PRINT("- inconnu -");    
+          break;            
+        }
+
+        if(memInI2C_U == 6) 
+        break;
+      default:
+        DEBUG_PRINT("- inconnu -");    
+        break;
+    }
+    DEBUG_PRINTLN("");
+    memOutI2C = memInI2C;
+    memInI2C = -128;
+  }
 }
 
 
 // Fonction executée lors de la DEMANDE de données du RPi
 void demandeI2C() {
   //if (Wire.available() > 0) {
-    int8_t  cmd = Wire.read();
-    Serial.println("demande de données");
+    //int8_t  cmd = Wire.read();
+    DEBUG_PRINTLN("demande de données");
     //if (cmd == 0x03) {  // Supposons que CMD_READ_VALUE = 0x03
-      byte valeur = 5;             // Valeur à envoyer (0-255)
-      Wire.write(valeur);          // Envoie 1 octet
+      //byte valeur = 5;             // Valeur à envoyer (0-255)
+    Wire.write(memOutI2C);          // Envoie 1 octet
     //}
   //}
 }
@@ -259,12 +297,11 @@ void demandeI2C() {
 void receptionI2C(int howMany) {
   while (Wire.available()) { // loop through all but the last
     memInI2C = Wire.read();
-
     char txt[32];
     snprintf(txt, sizeof(txt),
             "I2C: réception données: %d.",
              memInI2C);
-    Serial.println(txt);
+    DEBUG_PRINTLN(txt);
   }
 }
 
@@ -280,7 +317,7 @@ void journal(unsigned long intervalle)  {
   if(millis() > intervalleJournalAvant + intervalle  && intervalle > 100) {
     intervalleJournalAvant = millis();
     affichageTerminal();
-    //affichageI2C();
+
     char txt[100];
     snprintf(txt, sizeof(txt),
             "Temps de cycle moyen, min, max: %lu, %lu, %lu, nombre de cycles: %u, temps execution: %lu.",
@@ -289,7 +326,7 @@ void journal(unsigned long intervalle)  {
              tempsDeCycleMax,             
              nombreDeCycles,
              tempsExecutionJournal);
-    Serial.println(txt);
+    DEBUG_PRINTLN(txt);
     nombreDeCycles = 0; 
     tempsDeCycle = 0;
     tempsDeCycleMin = ULONG_MAX;
@@ -307,24 +344,24 @@ void affichageTerminal() {
            vanneChaudiere.getEtatEntree() ? "ON " : "OFF",
            vanneChaudiere.getEtatSortie() ? "ON " : "OFF",
            vanneChaudiere.getEtatPour100());
-  Serial.println(txt);
+  DEBUG_PRINTLN(txt);
   snprintf(txt, sizeof(txt),
            "Vanne logement:  mode: %d, etat entrée: %s, etat sortie: %s, position: %u%%",
            vanneLogement.mode,
            vanneLogement.getEtatEntree() ? "ON " : "OFF",
            vanneLogement.getEtatSortie() ? "ON " : "OFF",
            vanneLogement.getEtatPour100());
-  Serial.println(txt);
+  DEBUG_PRINTLN(txt);
   snprintf(txt, sizeof(txt),
            "Pompe chaudière: mode: %d, etat entrée: %s, etat sortie: %s" ,
            pompeChaudiere.mode,
            pompeChaudiere.getEtatEntree() ? "ON " : "OFF",
            pompeChaudiere.getEtatSortie() ? "ON " : "OFF");
-  Serial.println(txt);
+  DEBUG_PRINTLN(txt);
   snprintf(txt, sizeof(txt),
-           "Pompe logement:  etat entrée: %s, etat sortie: %s, mode: %d",
+           "Pompe logement:  mode: %d, etat entrée: %s, etat sortie: %s",
            pompeLogement.mode,
            pompeLogement.getEtatEntree() ? "ON " : "OFF",
            pompeLogement.getEtatSortie() ? "ON " : "OFF");
-  Serial.println(txt);
+  DEBUG_PRINTLN(txt);
 }

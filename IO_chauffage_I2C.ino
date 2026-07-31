@@ -22,7 +22,7 @@ class Vanne {
     const uint8_t pinEntreeFermeture;
     const uint8_t pinSortieOuverture;
     const uint8_t pinSortieFermeture;
-    const uint16_t tempsExtremite;
+    const uint32_t tempsExtremite;
     // Variables (peuvent varier)
     int8_t etatEntree;
     int8_t etatSortie;
@@ -32,7 +32,7 @@ class Vanne {
     uint16_t consigne;  
     uint8_t commande;  
     // Constructeur pour initialiser les constantes
-    Vanne(uint8_t pinEO, uint8_t pinEF, uint8_t pinSO, uint8_t pinSF, uint16_t tempsExt)
+    Vanne(uint8_t pinEO, uint8_t pinEF, uint8_t pinSO, uint8_t pinSF, uint32_t tempsExt)
       : pinEntreeOuverture(pinEO),
         pinEntreeFermeture(pinEF),
         pinSortieOuverture(pinSO),
@@ -73,6 +73,7 @@ class Vanne {
         break;
       case 2: //commande
         etatSortie = commande;
+        break;
       case 3: //fermé
         etatSortie = -1;
         break;
@@ -144,10 +145,11 @@ class Pompe {
           etatSortie = false;
           break;
         case 1: //ON
-        etatSortie = true;
-        break;
+          etatSortie = true;
+          break;
         case 2: //auto
           etatSortie = etatEntree;
+          break;
       }
       digitalWrite(pinSortie, etatSortie);
     }
@@ -156,12 +158,13 @@ class Pompe {
     bool getEtatSortie() const { return etatSortie; }
 };
 
-
 Vanne vanneChaudiere(9, 10, 4, 5, 205001); 
 Vanne vanneLogement(11, 12, 6, 7, 205001);  
 Pompe pompeChaudiere(14, 2);
 Pompe pompeLogement(15, 3);
 
+
+bool pilotageExt = false;
 bool journalActif = false;
 unsigned long intervalleJournalAvant = 0;
 unsigned long tempsDeCycle = 0;
@@ -174,8 +177,11 @@ unsigned long tempsExecutionJournalAvant = 0;
 int8_t memInI2C = -128;
 int8_t memOutI2C = -128;
 int8_t valeurI2C = -128;
+bool enregistrerValeur = false;
 
 void setup() {
+  pinMode(8, INPUT_PULLUP);
+
   DEBUG_BEGIN(9600);
   //Serial.begin(9600);
   delay(500);  
@@ -203,103 +209,120 @@ void loop() {
   pompeLogement.ecriture();
 
   // gestion
-  if (memInI2C != -128) controlI2C();
+  if (enregistrerValeur) enregistrementValeur();
+  if(memInI2C >= -120 && memInI2C <= 120 && !enregistrerValeur) controlI2C();
+  if(memInI2C == 126) {
+    enregistrerValeur = true;
+    DEBUG_PRINT("Pret pour enregistrement...");
+    memInI2C = -128;
+  } 
   //else DEBUG_PRINTLN("I2C in -128");
+ 
   if (journalActif) journal(5000);
 }
 
-void controlI2C() {
-  DEBUG_PRINT("controlI2C/");
-  int8_t memInI2C_U = memInI2C % 10;
-  int8_t memInI2C_DC = memInI2C / 10;
-
-  if(valeurI2C == 126) {
-    if(memInI2C >= -120 && memInI2C <= 120) {
-      valeurI2C = memInI2C;
-      DEBUG_PRINT("valeurI2C: ");
-      DEBUG_PRINTLN(valeurI2C);
-      memInI2C = -128;
-    }
-    else {
-      valeurI2C = -128;
-    }
-  }
-  else {
-    switch (memInI2C_DC) {
-      case 1: 
-        DEBUG_PRINT("vanne chaudière");
-        switch (memInI2C_U) {
-          case 0 ... 3:
-            vanneChaudiere.mode = memInI2C_U; 
-            break;
-          case 5:     
-            memOutI2C = vanneChaudiere.mode;
-            break;
-          case 6:
-            memOutI2C = vanneChaudiere.getEtatPour100();
-            break;
-        }
-        break;       
-      case 2:
-        DEBUG_PRINT("vanne logement");
-        if (memInI2C_U >= 0 && memInI2C_U <= 3) vanneLogement.mode = memInI2C_U;
-        if (memInI2C_U == 5) memOutI2C = vanneLogement.mode;
-        if (memInI2C_U == 6) memOutI2C = vanneLogement.getEtatPour100();
-        break;
-      case 3:
-        DEBUG_PRINT("pompe chaudière");
-        if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeChaudiere.mode = memInI2C_U;
-        if (memInI2C_U == 5) memOutI2C = pompeChaudiere.mode;
-        break;
-      case 4:
-        DEBUG_PRINT("pompe logement");
-        if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeLogement.mode = memInI2C_U;
-        if (memInI2C_U == 5) memOutI2C = pompeLogement.mode;
-        break;
-      case 9: // journal
-        DEBUG_PRINT("journal/");
-        switch (memInI2C_U) {
-          case 9:
-            journalActif = !journalActif;
-            DEBUG_PRINTLN("journalActif"); 
-            break;
-          case 8:
-            DEBUG_PRINTLN("journal 1x"); 
-            affichageTerminal();
-            break;
-        }
-        break;
-      case 12:
-        DEBUG_PRINT("valeurI2C/"); 
-        switch (memInI2C_U) {
-          case 6:
-            valeurI2C = 126;
-            DEBUG_PRINT(valeurI2C);
-            break;
-          case 7:
-            DEBUG_PRINT(valeurI2C);
-            break;
-          default:
-            DEBUG_PRINT("- inconnu -");    
-            break;            
-        }
-        break;
-      default:
-        DEBUG_PRINT("- inconnu -");    
-        break;
-    }
-    DEBUG_PRINTLN("");
-    memOutI2C = memInI2C;
+void enregistrementValeur() {
+  enregistrerValeur = false;
+  if(memInI2C >= -120 && memInI2C <= 120) {
+    valeurI2C = memInI2C;
+    DEBUG_PRINT("Enregistrement valeurI2C: ");
+    DEBUG_PRINTLN(valeurI2C);
     memInI2C = -128;
   }
+  valeurI2C = -128;  
 }
 
+
+
+void controlI2C() {
+  DEBUG_PRINT("controlI2C/");
+  memOutI2C = -128;
+  int8_t memInI2C_U = memInI2C % 10;
+  int8_t memInI2C_DC = memInI2C / 10;
+  switch (memInI2C_DC) {
+    case 1: 
+      DEBUG_PRINT("vanne chaudière");
+      switch (memInI2C_U) {
+        case 0 ... 3:
+          vanneChaudiere.mode = memInI2C_U; 
+          DEBUG_PRINT("/mode (cmd):");
+          memOutI2C = memInI2C_U;
+          break;
+        case 4:
+          DEBUG_PRINT("/ouverture (cmd):"); 
+          vanneChaudiere.consigne = valeurI2C;
+          break;
+        case 5:     
+          DEBUG_PRINT("/mode (etat):");       
+          memOutI2C = vanneChaudiere.mode;
+          break;
+        case 6:
+          memOutI2C = vanneChaudiere.getEtatPour100();
+          DEBUG_PRINT("/ouverture (etat):"); 
+          break;
+        DEBUG_PRINT(memOutI2C); 
+      }
+      break;       
+    case 2:
+      DEBUG_PRINT("vanne logement");
+      if (memInI2C_U >= 0 && memInI2C_U <= 3) vanneLogement.mode = memInI2C_U;
+      if (memInI2C_U == 5) memOutI2C = vanneLogement.mode;
+      if (memInI2C_U == 6) memOutI2C = vanneLogement.getEtatPour100();
+      break;
+    case 3:
+      DEBUG_PRINT("pompe chaudière");
+      if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeChaudiere.mode = memInI2C_U;
+      if (memInI2C_U == 5) memOutI2C = pompeChaudiere.mode;
+      break;
+    case 4:
+      DEBUG_PRINT("pompe logement");
+      if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeLogement.mode = memInI2C_U;
+      if (memInI2C_U == 5) memOutI2C = pompeLogement.mode;
+      break;
+    case 9: // journal
+      DEBUG_PRINT("journal/");
+      switch (memInI2C_U) {
+        case 9:
+          journalActif = !journalActif;
+          DEBUG_PRINTLN("journalActif"); 
+          break;
+        case 8:
+          DEBUG_PRINTLN("journal 1x"); 
+          affichageTerminal();
+          break;
+      }
+      break;
+    case 12:
+      DEBUG_PRINT("valeurI2C/"); 
+      switch (memInI2C_U) {
+        case 6:
+          valeurI2C = 126;
+          DEBUG_PRINT(valeurI2C);
+          break;
+        case 7:
+          DEBUG_PRINT(valeurI2C);
+          break;
+        default:
+          DEBUG_PRINT("- inconnu -");    
+          break;            
+      }
+      break;
+    default:
+      DEBUG_PRINT("- inconnu -");    
+      break;
+  }
+  DEBUG_PRINTLN("");
+  //if(memOutI2C != -128) demandeI2C();
+  memOutI2C = memInI2C;
+  memInI2C = -128;
+}
 
 // Fonction executée lors de la DEMANDE de données du RPi
 void demandeI2C() {
   //if (Wire.available() > 0) {
     //int8_t  cmd = Wire.read();
-    DEBUG_PRINTLN("demande de données");
+    DEBUG_PRINT("I2C: demande données: ");
+    DEBUG_PRINTLN(memOutI2C);
     //if (cmd == 0x03) {  // Supposons que CMD_READ_VALUE = 0x03
       //byte valeur = 5;             // Valeur à envoyer (0-255)
     Wire.write(memOutI2C);          // Envoie 1 octet
@@ -377,4 +400,5 @@ void affichageTerminal() {
            pompeLogement.mode,
            pompeLogement.getEtatEntree() ? "ON " : "OFF",
            pompeLogement.getEtatSortie() ? "ON " : "OFF");
-  DEBUG_PRINTLN(txt);}
+  DEBUG_PRINTLN(txt);
+}

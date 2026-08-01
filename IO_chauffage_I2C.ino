@@ -95,6 +95,8 @@ class Vanne {
         }
     }
 
+    
+
 
   //    void setMode(int8_t set) { mode = set; }
 
@@ -213,7 +215,7 @@ void loop() {
   if(memInI2C >= -120 && memInI2C <= 120 && !enregistrerValeur) controlI2C();
   if(memInI2C == 126) {
     enregistrerValeur = true;
-    DEBUG_PRINT("Pret pour enregistrement...");
+    DEBUG_PRINTLN("Pret pour enregistrement...");
     memInI2C = -128;
   } 
   //else DEBUG_PRINTLN("I2C in -128");
@@ -226,9 +228,12 @@ void enregistrementValeur() {
   if(memInI2C >= -120 && memInI2C <= 120) {
     valeurI2C = memInI2C;
     DEBUG_PRINT("Enregistrement valeurI2C: ");
-    DEBUG_PRINTLN(valeurI2C);
-    memInI2C = -128;
   }
+  else {
+    DEBUG_PRINT("valeur hors plage (-120 - 120): ");
+  }
+  DEBUG_PRINTLN(memInI2C);
+  memInI2C = -128;
   valeurI2C = -128;  
 }
 
@@ -237,20 +242,21 @@ void enregistrementValeur() {
 void controlI2C() {
   DEBUG_PRINT("controlI2C/");
   memOutI2C = -128;
-  int8_t memInI2C_U = memInI2C % 10;
-  int8_t memInI2C_DC = memInI2C / 10;
-  switch (memInI2C_DC) {
+  int8_t memInI2C___U = memInI2C % 10;
+  int8_t memInI2C_CD_ = memInI2C / 10;
+  switch (memInI2C_CD_) {
     case 1: 
       DEBUG_PRINT("vanne chaudière");
-      switch (memInI2C_U) {
+      switch (memInI2C___U) {
         case 0 ... 3:
-          vanneChaudiere.mode = memInI2C_U; 
+          vanneChaudiere.mode = memInI2C___U; 
           DEBUG_PRINT("/mode (cmd):");
-          memOutI2C = memInI2C_U;
+          memOutI2C = memInI2C___U;
           break;
         case 4:
           DEBUG_PRINT("/ouverture (cmd):"); 
           vanneChaudiere.consigne = valeurI2C;
+          memOutI2C = memInI2C___U;
           break;
         case 5:     
           DEBUG_PRINT("/mode (etat):");       
@@ -259,29 +265,29 @@ void controlI2C() {
         case 6:
           memOutI2C = vanneChaudiere.getEtatPour100();
           DEBUG_PRINT("/ouverture (etat):"); 
-          break;
-        DEBUG_PRINT(memOutI2C); 
+          break;        
       }
+      DEBUG_PRINT(memOutI2C); 
       break;       
     case 2:
       DEBUG_PRINT("vanne logement");
-      if (memInI2C_U >= 0 && memInI2C_U <= 3) vanneLogement.mode = memInI2C_U;
-      if (memInI2C_U == 5) memOutI2C = vanneLogement.mode;
-      if (memInI2C_U == 6) memOutI2C = vanneLogement.getEtatPour100();
+      if (memInI2C___U >= 0 && memInI2C___U <= 3) vanneLogement.mode = memInI2C___U;
+      if (memInI2C___U == 5) memOutI2C = vanneLogement.mode;
+      if (memInI2C___U == 6) memOutI2C = vanneLogement.getEtatPour100();
       break;
     case 3:
       DEBUG_PRINT("pompe chaudière");
-      if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeChaudiere.mode = memInI2C_U;
-      if (memInI2C_U == 5) memOutI2C = pompeChaudiere.mode;
+      if (memInI2C___U >= 0 && memInI2C___U <= 2) pompeChaudiere.mode = memInI2C___U;
+      if (memInI2C___U == 5) memOutI2C = pompeChaudiere.mode;
       break;
     case 4:
       DEBUG_PRINT("pompe logement");
-      if (memInI2C_U >= 0 && memInI2C_U <= 2) pompeLogement.mode = memInI2C_U;
-      if (memInI2C_U == 5) memOutI2C = pompeLogement.mode;
+      if (memInI2C___U >= 0 && memInI2C___U <= 2) pompeLogement.mode = memInI2C___U;
+      if (memInI2C___U == 5) memOutI2C = pompeLogement.mode;
       break;
     case 9: // journal
       DEBUG_PRINT("journal/");
-      switch (memInI2C_U) {
+      switch (memInI2C___U) {
         case 9:
           journalActif = !journalActif;
           DEBUG_PRINTLN("journalActif"); 
@@ -294,7 +300,7 @@ void controlI2C() {
       break;
     case 12:
       DEBUG_PRINT("valeurI2C/"); 
-      switch (memInI2C_U) {
+      switch (memInI2C___U) {
         case 6:
           valeurI2C = 126;
           DEBUG_PRINT(valeurI2C);

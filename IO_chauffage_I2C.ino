@@ -29,11 +29,11 @@ class Vanne {
     int8_t etatSortie;
     uint32_t position;
     int8_t memOut;
-    int8_t valeur = -128;
+    //int8_t valeur = -128;
   public:
     int8_t mode;  
     uint32_t consigne;  
-    uint8_t commande;  
+    //uint8_t commande;  
     // Constructeur pour initialiser les constantes
     Vanne(uint8_t pinEO, uint8_t pinEF, uint8_t pinSO, uint8_t pinSF, uint32_t tempsExt)
       : pinEntreeOuverture(pinEO),
@@ -47,7 +47,7 @@ class Vanne {
       mode = 0;
       position = 0;
       consigne = 0;
-      commande = 0;
+      //commande = 0;
 
       // Configuration des broches
       pinMode(pinEntreeOuverture, INPUT);
@@ -86,10 +86,10 @@ class Vanne {
         etatSortie = -1;
         break;        
       case 3: //ctrl externe
-        if(consigne - 200 > position) {
+        if(consigne > position) {
           etatSortie = 1;
         }
-        else if(consigne + 200 < position) {
+        else if(consigne < position) {
           etatSortie = -1;
         }
         else {
@@ -114,7 +114,7 @@ class Vanne {
         }
     }
 
-    int8_t interaction(int8_t memIn) {
+    int8_t interaction(int8_t memIn, int8_t valeur = -127) {
       switch (memIn) {
         case 1 ... 3:
           if(mode == 0) {
@@ -128,13 +128,14 @@ class Vanne {
           }  
           break;
         case 4:
-          if(mode == 0) {
+          if(mode < 3) {
             DEBUG_PRINT("/ouverture (Verrouillé):"); 
             memOut = 0;
           }
           else {
             DEBUG_PRINT("/ouverture (cmd):"); 
-            consigne = consigne + valeur;
+            int32_t nouvelleConsigne = (int32_t)consigne + (int32_t)valeur * 100;
+            consigne = constrain(nouvelleConsigne, 0, (int32_t)tempsExtremite);
             memOut = memIn;            
           }     
           break;
@@ -159,13 +160,13 @@ class Vanne {
 
 
     // Getters pour accéder aux variables
-    int8_t getPositionPour100() const {
-      int8_t val = map(position, 0, tempsExtremite, 0, 100);
-      return val;
+    int32_t getPositionPour100() const {
+      int32_t val = map(position, 0, tempsExtremite, 0, 100);
+      return position;
     }
-        int8_t getConsignePour100() const {
-      int8_t val = map(consigne, 0, tempsExtremite, 0, 100);
-      return val;
+    int32_t getConsignePour100() const {
+      int32_t val = map(consigne, 0, tempsExtremite, 0, 100);
+      return consigne;
     }
 
     int8_t getEtatEntree() const { return etatEntree; }
@@ -306,19 +307,19 @@ void controlI2C() {
   switch (memInI2C_CD_) {
     case 1: 
       DEBUG_PRINT("vanne chaudière");
-      memOutI2C = vanneChaudiere.interaction(memInI2C___U) + 10 * memInI2C_CD_;
+      memOutI2C = vanneChaudiere.interaction(memInI2C___U, valeurI2C);
       break;       
     case 2:
       DEBUG_PRINT("vanne logement");
-      memOutI2C = vanneLogement.interaction(memInI2C___U) + 10 * memInI2C_CD_;   
+      memOutI2C = vanneLogement.interaction(memInI2C___U, valeurI2C);   
       break;  
     case 6: 
       DEBUG_PRINT("pompe chaudière");
-      memOutI2C = pompeChaudiere.interaction(memInI2C___U) + 10 * memInI2C_CD_;
+      memOutI2C = pompeChaudiere.interaction(memInI2C___U);
       break;       
     case 7:
       DEBUG_PRINT("pompe logement");
-      memOutI2C = pompeLogement.interaction(memInI2C___U) + 10 * memInI2C_CD_;
+      memOutI2C = pompeLogement.interaction(memInI2C___U);
       break;  
     case 10: // journal
       DEBUG_PRINT("journal/");
@@ -354,12 +355,12 @@ void controlI2C() {
           memOutI2C = valeurI2C;
           break;
         default:
-          DEBUG_PRINT("- inconnu -");    
+          DEBUG_PRINT("- inconnu - ");    
           break;            
       }
       break;
     default:
-      DEBUG_PRINT("- inconnu -");    
+      DEBUG_PRINT("- inconnu - ");    
       break;
   }
   DEBUG_PRINTLN(memOutI2C);
@@ -424,7 +425,7 @@ void journal(unsigned long intervalle)  {
 void affichageTerminal() {
   char txt[94];
   snprintf(txt, sizeof(txt),
-           "Vanne chaudière: mode: %d, etat entrée: %d, etat sortie: %d, position: %u%%, consigne: %u%%",
+           "Vanne chaudière: mode: %d, etat entrée: %d, etat sortie: %d, position: %lu%%, consigne: %lu%%",
            vanneChaudiere.mode,
            vanneChaudiere.getEtatEntree(), // ? "ON " : "OFF",
            vanneChaudiere.getEtatSortie(), // ? "ON " : "OFF",

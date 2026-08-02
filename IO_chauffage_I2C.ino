@@ -13,7 +13,7 @@
   #define DEBUG_PRINTLN(x)  
 #endif
   //int8_t   ordreTempI2C;   // ouverture (pos) et fermeture (neg) en 1/10'' recu de RPi (-120 <> +120)  
-
+bool pilotageExt;
 
 class Vanne {
   private:
@@ -24,12 +24,15 @@ class Vanne {
     const uint8_t pinSortieFermeture;
     const uint32_t tempsExtremite;
     // Variables (peuvent varier)
+    uint32_t premillis;
     int8_t etatEntree;
     int8_t etatSortie;
-    uint16_t position;
+    uint32_t position;
+    int8_t memOut;
+    int8_t valeur = -128;
   public:
     int8_t mode;  
-    uint16_t consigne;  
+    uint32_t consigne;  
     uint8_t commande;  
     // Constructeur pour initialiser les constantes
     Vanne(uint8_t pinEO, uint8_t pinEF, uint8_t pinSO, uint8_t pinSF, uint32_t tempsExt)
@@ -58,24 +61,38 @@ class Vanne {
     }
 
     void lecture() {
-      if      (digitalRead(pinEntreeFermeture)) etatEntree = -1;
-      else if (digitalRead(pinEntreeOuverture)) etatEntree =  1;
-      else                                      etatEntree =  0;
+      if (digitalRead(pinEntreeFermeture)) {
+        etatEntree = -1;
+        position = position - (premillis - millis());
+      }      
+      else if (digitalRead(pinEntreeOuverture)) {
+        etatEntree =  1;
+        position = position + (premillis - millis());
+      } 
+      else {
+        etatEntree =  0;
+      }                                  
     }
 
     void ecriture() {
+      if (!pilotageExt) mode = 0;
       switch (mode) {
-      case 1: //auto
+      case 0 ... 1: //ctrl interne
         etatSortie = etatEntree;
-        break;
-      case 0 : //off
-        etatSortie = 0;
-        break;
-      case 2: //commande
-        etatSortie = commande;
-        break;
-      case 3: //fermé
+        break;        
+      case 2: //fermé
         etatSortie = -1;
+        break;        
+      case 3: //ctrl externe
+        if(consigne - 200 > position) {
+          etatSortie = 1;
+        }
+        else if(consigne + 200 < position) {
+          etatSortie = -1;
+        }
+        else {
+          etatSortie = 0;
+        }
         break;
       }
 
@@ -95,7 +112,43 @@ class Vanne {
         }
     }
 
-    
+    int8_t interaction(int8_t memIn) {
+      switch (memIn) {
+        case 1 ... 3:
+          if(mode = 0) {
+            DEBUG_PRINT("/mode (Verrouillé)");
+          }
+          else {
+            mode = memIn; 
+            DEBUG_PRINT("/mode (cmd):");
+            memOut = memIn;            
+          }
+          break;
+        case 4:
+          if(mode = 0) {
+            DEBUG_PRINT("/ouverture (Verrouillé):"); 
+          }
+          else {
+            DEBUG_PRINT("/ouverture (cmd):"); 
+            consigne = consigne + valeur;
+            memOut = memIn;            
+          }     
+          break;
+        case 8:     
+          DEBUG_PRINT("/mode (etat):");       
+          memOut = mode;
+          break;
+        case 9:
+          DEBUG_PRINT("/position en % (etat):"); 
+          memOut = map(position, 0, tempsExtremite, 0, 100);
+          break;  
+        default:
+          DEBUG_PRINT("/ - inconnu - :"); 
+          memOut = memIn; 
+          break;              
+      }
+    return memOut;
+    }
 
 
   //    void setMode(int8_t set) { mode = set; }
@@ -142,15 +195,16 @@ class Pompe {
     }
     
     void ecriture() {
+      if (!pilotageExt) mode = 0;
       switch (mode) {
-        case 0: //OFF
+        case 0 ... 1: //ctrl int
+          etatSortie = etatEntree;
+          break;
+        case 2: //OFF
           etatSortie = false;
           break;
-        case 1: //ON
-          etatSortie = true;
-          break;
-        case 2: //auto
-          etatSortie = etatEntree;
+        case 3: //ON
+          etatSortie = true;          
           break;
       }
       digitalWrite(pinSortie, etatSortie);
@@ -166,7 +220,7 @@ Pompe pompeChaudiere(14, 2);
 Pompe pompeLogement(15, 3);
 
 
-bool pilotageExt = false;
+//bool pilotageExt = false;
 bool journalActif = false;
 unsigned long intervalleJournalAvant = 0;
 unsigned long tempsDeCycle = 0;
@@ -201,6 +255,7 @@ void loop() {
   vanneLogement.lecture();
   pompeChaudiere.lecture();
   pompeLogement.lecture();
+  pilotageExt = !digitalRead(8);
 
   delay(100);
 
@@ -247,44 +302,26 @@ void controlI2C() {
   switch (memInI2C_CD_) {
     case 1: 
       DEBUG_PRINT("vanne chaudière");
-      switch (memInI2C___U) {
-        case 0 ... 3:
-          vanneChaudiere.mode = memInI2C___U; 
-          DEBUG_PRINT("/mode (cmd):");
-          memOutI2C = memInI2C___U;
-          break;
-        case 4:
-          DEBUG_PRINT("/ouverture (cmd):"); 
-          vanneChaudiere.consigne = valeurI2C;
-          memOutI2C = memInI2C___U;
-          break;
-        case 5:     
-          DEBUG_PRINT("/mode (etat):");       
-          memOutI2C = vanneChaudiere.mode;
-          break;
-        case 6:
-          memOutI2C = vanneChaudiere.getEtatPour100();
-          DEBUG_PRINT("/ouverture (etat):"); 
-          break;        
-      }
-      DEBUG_PRINT(memOutI2C); 
+      memOutI2C = vanneChaudiere.interaction(memInI2C___U);
+      DEBUG_PRINT(memOutI2C + 10 * memInI2C_CD_); 
       break;       
     case 2:
       DEBUG_PRINT("vanne logement");
-      if (memInI2C___U >= 0 && memInI2C___U <= 3) vanneLogement.mode = memInI2C___U;
-      if (memInI2C___U == 5) memOutI2C = vanneLogement.mode;
-      if (memInI2C___U == 6) memOutI2C = vanneLogement.getEtatPour100();
-      break;
-    case 3:
-      DEBUG_PRINT("pompe chaudière");
-      if (memInI2C___U >= 0 && memInI2C___U <= 2) pompeChaudiere.mode = memInI2C___U;
-      if (memInI2C___U == 5) memOutI2C = pompeChaudiere.mode;
-      break;
-    case 4:
-      DEBUG_PRINT("pompe logement");
-      if (memInI2C___U >= 0 && memInI2C___U <= 2) pompeLogement.mode = memInI2C___U;
-      if (memInI2C___U == 5) memOutI2C = pompeLogement.mode;
-      break;
+      memOutI2C = vanneLogement.interaction(memInI2C___U);    
+      DEBUG_PRINT(memOutI2C + 10 * memInI2C_CD_);
+      break;  
+    case -1: 
+      DEBUG_PRINT("vanne chaudière");
+      memOutI2C = vanneChaudiere.interaction(memInI2C___U);
+      DEBUG_PRINT(10 * memInI2C_CD_ - memOutI2C); 
+      break;       
+    case -2:
+      DEBUG_PRINT("vanne logement");
+      memOutI2C = vanneLogement.interaction(memInI2C___U);    
+      DEBUG_PRINT(10 * memInI2C_CD_ - memOutI2C);
+      break;  
+
+
     case 9: // journal
       DEBUG_PRINT("journal/");
       switch (memInI2C___U) {
@@ -318,7 +355,6 @@ void controlI2C() {
       break;
   }
   DEBUG_PRINTLN("");
-  //if(memOutI2C != -128) demandeI2C();
   memOutI2C = memInI2C;
   memInI2C = -128;
 }
@@ -363,7 +399,7 @@ void journal(unsigned long intervalle)  {
 
     char txt[100];
     snprintf(txt, sizeof(txt),
-            "Temps de cycle moyen, min, max: %lu, %lu, %lu, nombre de cycles: %u, temps execution: %lu.",
+            "Temps de cycle moyen: %lu, min: %lu, max: %lu, nombre de cycles: %u, temps execution: %lu.",
              tempsDeCycleProvisoire,
              tempsDeCycleMin,
              tempsDeCycleMax,             
